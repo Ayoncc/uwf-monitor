@@ -1,0 +1,13 @@
+name: Build UWF Monitor
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - run: msbuild "UWF Monitor.sln" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UWF-Monitor-EXE
+          path: Release/*.exe
