@@ -5,11 +5,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: dmushail/uwf-manager
+          path: uwf-manager-src
       - uses: microsoft/setup-msbuild@v2
       - run: msbuild "UWF Monitor.sln" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:TargetFrameworkVersion=v4.8
-      - name: Copy VC++ x86 Runtime DLLs
+      - run: msbuild "uwf-manager-src\UWF Manager.sln" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:TargetFrameworkVersion=v4.8
+      - name: Bundle EXEs and VC++ x86 Runtime DLLs
         shell: pwsh
         run: |
+          Copy-Item "uwf-manager-src\Release\*.exe" -Destination "Release\"
           $vcRedist = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x86\Microsoft.VC*.CRT" | Select-Object -Last 1
           Copy-Item "$($vcRedist.FullName)\*.dll" -Destination "Release\"
       - uses: actions/upload-artifact@v4
