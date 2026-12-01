@@ -3,135 +3,120 @@
 #include <Windows.h>
 #include <string>
 
-
 using namespace Microsoft::Win32;
 using namespace System;
 using namespace System::Windows::Forms;
 
-
-//Gets UWF Status from Registry
-void getUWF(int& c, int& n)
+// Gets UWF Status from Registry safely without blocking popups
+bool getUWF(int& c, int& n)
 {
-	int current;
-	int next;
+	DWORD current = 0;
+	DWORD next = 0;
 	HKEY hKey;
 	DWORD value_length = sizeof(DWORD);
 
-	if (RegOpenKey(HKEY_LOCAL_MACHINE, TEXT("SYSTEM\\ControlSet001\\Services\\uwfvol\\Parameters\\Static\\"), &hKey) != ERROR_SUCCESS)
+	if (RegOpenKeyEx(HKEY_LOCAL_MACHINE, TEXT("SYSTEM\\CurrentControlSet\\Services\\uwfvol\\Parameters\\Static\\"), 0, KEY_READ | KEY_WOW64_64KEY, &hKey) != ERROR_SUCCESS)
 	{
-		MessageBox::Show("Unable to open registry key!", "UWF Manager", MessageBoxButtons::OK, MessageBoxIcon::Error);
+		return false;
 	}
 
-	RegQueryValueEx(hKey, TEXT("CurrentSettings"), NULL, NULL, (LPBYTE)&current, &value_length);
-	RegQueryValueEx(hKey, TEXT("UpdatedSettings"), NULL, NULL, (LPBYTE)&next, &value_length);
-
-	c = current;
-	n = next;
+	LONG res1 = RegQueryValueEx(hKey, TEXT("CurrentSettings"), NULL, NULL, (LPBYTE)&current, &value_length);
+	value_length = sizeof(DWORD);
+	LONG res2 = RegQueryValueEx(hKey, TEXT("UpdatedSettings"), NULL, NULL, (LPBYTE)&next, &value_length);
 
 	RegCloseKey(hKey);
-	
+
+	if (res1 != ERROR_SUCCESS || res2 != ERROR_SUCCESS)
+	{
+		return false;
+	}
+
+	c = (int)current;
+	n = (int)next;
+	return true;
 }
 
-
-//Get UWF status and return corresponding tray icon.
+// Get UWF status and load ONLY the matching tray icon
 HICON loadIcon()
 {
 	HINSTANCE hInstance = GetModuleHandle(NULL);
-	HICON Green = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON1));
-	HICON Orange = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON2));
-	HICON Red = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON3));
+	int current = 0, next = 0;
 
-	int current, next;
+	if (!getUWF(current, next))
+	{
+		// Default to Red if UWF key is missing/disabled
+		return (HICON)LoadImage(hInstance, MAKEINTRESOURCE(IDI_ICON3), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE);
+	}
 
-	getUWF(current, next);
-
+	int iconId = IDI_ICON2; // Orange (Pending reboot / state mismatch)
 	if (current == 0 && current == next)
 	{
-		return Red;
+		iconId = IDI_ICON3; // Red (Disabled)
 	}
 	else if (current == 1 && current == next)
 	{
-		return Green;
+		iconId = IDI_ICON1; // Green (Enabled)
 	}
-	else
-	{
-		return Orange;
-	}
-	return 0;
+
+	return (HICON)LoadImage(hInstance, MAKEINTRESOURCE(iconId), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE);
 }
 
-
-//Launch UWF Manager GUI.
+// Launch UWF Manager GUI without freezing the tray icon
 int loadMgr()
 {
+	LPCWSTR mgrPath = L"C:\\Program Files\\UWF Manager\\uwfgui.exe";
+	if (GetFileAttributes(mgrPath) == INVALID_FILE_ATTRIBUTES)
+	{
+		MessageBox::Show("UWF Manager (uwfgui.exe) was not found in C:\\Program Files\\UWF Manager\\", "UWF Monitor", MessageBoxButtons::OK, MessageBoxIcon::Warning);
+		return 1;
+	}
 
 	SHELLEXECUTEINFO ShExecInfo = { 0 };
 	ShExecInfo.cbSize = sizeof(SHELLEXECUTEINFO);
-	ShExecInfo.fMask = SEE_MASK_NOCLOSEPROCESS;
-	ShExecInfo.hwnd = NULL;
-	ShExecInfo.lpVerb = NULL;
-	ShExecInfo.lpFile = L"C:\\Program Files\\UWF Manager\\uwfgui.exe";
-	ShExecInfo.lpParameters = NULL;
-	ShExecInfo.lpDirectory = NULL;
+	ShExecInfo.fMask = SEE_MASK_DEFAULT;
+	ShExecInfo.lpFile = mgrPath;
 	ShExecInfo.nShow = SW_SHOW;
-	ShExecInfo.hInstApp = NULL;
 
 	if (ShellExecuteEx(&ShExecInfo))
 	{
-		WaitForSingleObject(ShExecInfo.hProcess, INFINITE);
 		return 0;
 	}
-	else
-	{
-		return 1;
-	}
+	return 1;
 }
 
-
-// Check if startup item exists, if not, ask the user if they would like to add.
+// Check if startup item exists in Current User Run key (no Admin rights required)
 void checkStartup()
 {
 	HKEY hKey;
-
-	if (RegOpenKeyEx(HKEY_LOCAL_MACHINE, TEXT("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\"), 0, KEY_READ | KEY_WOW64_64KEY, &hKey) != ERROR_SUCCESS)
+	if (RegOpenKeyEx(HKEY_CURRENT_USER, TEXT("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\"), 0, KEY_READ, &hKey) != ERROR_SUCCESS)
 	{
-		MessageBox::Show("Unable to open startup key!", "UWF Manager", MessageBoxButtons::OK, MessageBoxIcon::Error);
+		return;
 	}
-	else
+
+	if (RegQueryValueEx(hKey, TEXT("UWF_Monitor"), NULL, NULL, NULL, NULL) != ERROR_SUCCESS)
 	{
-		DWORD value_length = sizeof(DWORD);
-		if (RegQueryValueEx(hKey, TEXT("UWF_Monitor"), NULL, NULL, NULL, &value_length) != ERROR_SUCCESS)
+		RegCloseKey(hKey);
+		if (MessageBox::Show("Would you like to add UWF Monitor to Windows startup?", "UWF Monitor", MessageBoxButtons::YesNo, MessageBoxIcon::Information) == DialogResult::Yes)
 		{
-			RegCloseKey(hKey);
-			if (MessageBox::Show("Would you like to add the UWF Monitor to system startup?", "UWF Monitor", MessageBoxButtons::YesNo, MessageBoxIcon::Information) == DialogResult::Yes)
+			wchar_t exePath[MAX_PATH];
+			GetModuleFileName(NULL, exePath, MAX_PATH);
+			std::wstring path(exePath);
+
+			if (RegOpenKeyEx(HKEY_CURRENT_USER, TEXT("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\"), 0, KEY_WRITE, &hKey) == ERROR_SUCCESS)
 			{
-				if (RegOpenKeyEx(HKEY_LOCAL_MACHINE, TEXT("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\"), 0, KEY_ALL_ACCESS | KEY_WOW64_64KEY, &hKey) != ERROR_SUCCESS)
+				if (RegSetValueEx(hKey, TEXT("UWF_Monitor"), 0, REG_SZ, (LPBYTE)path.c_str(), (DWORD)((path.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS)
 				{
-					MessageBox::Show("Unable to add to startup items, make sure you are running as administrator.", "UWF Manager", MessageBoxButtons::OK, MessageBoxIcon::Error);
-					RegCloseKey(hKey);
-					exit(0);
+					MessageBox::Show("Successfully added to startup!", "UWF Monitor", MessageBoxButtons::OK, MessageBoxIcon::Information);
 				}
-				else
-				{
-					std::wstring path = TEXT("C:\\Program Files\\UWF Manager\\uwfmon.exe");
-					int pathLength = path.length();
-					if (RegSetValueEx(hKey, TEXT("UWF_Monitor"), 0, REG_SZ, (LPBYTE)path.c_str(), (path.size() + 1)* sizeof(wchar_t)) != ERROR_SUCCESS)
-					{
-						MessageBox::Show("Unable to add UWF Monitor to startup, make sure you are running as administrator.", "UWF Monitor", MessageBoxButtons::OK, MessageBoxIcon::Error);
-						RegCloseKey(hKey);
-						exit(0);
-					}
-					else
-					{
-						RegCloseKey(hKey);
-						MessageBox::Show("Successfully added to startup! Please make sure this executable is renamed and copied to \"C:\\Program Files\\UWF Manager\\uwfmon.exe\"", "UWF Monitor", MessageBoxButtons::OK, MessageBoxIcon::Information);
-					}
-				}
+				RegCloseKey(hKey);
 			}
 		}
 	}
+	else
+	{
+		RegCloseKey(hKey);
+	}
 }
-
 
 [STAThread]
 void Main(array<String^>^ args)
@@ -144,4 +129,3 @@ void Main(array<String^>^ args)
 	UWFMonitor::MyForm form;
 	Application::Run(%form);
 }
-
