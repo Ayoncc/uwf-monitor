@@ -15,7 +15,7 @@ jobs:
       - name: Bundle EXEs and VC++ x86 Runtime DLLs
         shell: pwsh
         run: |
-          Copy-Item "uwf-manager-src\Release\*.exe" -Destination "Release\"
+          Copy-Item "uwf-manager-src\Release\*.exe" -Destination "Release\uwfgui.exe"
           $vcRedist = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x86\Microsoft.VC*.CRT" | Select-Object -Last 1
           Copy-Item "$($vcRedist.FullName)\*.dll" -Destination "Release\"
       - uses: actions/upload-artifact@v4
