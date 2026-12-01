@@ -2,7 +2,6 @@
 #include <Windows.h>
 #pragma once
 
-
 int loadMgr();
 HICON loadIcon();
 
@@ -15,68 +14,61 @@ namespace UWFMonitor {
 	using namespace System::Data;
 	using namespace System::Drawing;
 
-	/// <summary>
-	/// Summary for MyForm
-	/// </summary>
 	public ref class MyForm : public System::Windows::Forms::Form
 	{
 	public:
 		MyForm(void)
 		{
 			InitializeComponent();
-			//
-			//TODO: Add the constructor code here
-			//
 		}
 
 	protected:
-		/// <summary>
-		/// Clean up any resources being used.
-		/// </summary>
 		~MyForm()
 		{
+			if (uwfMon != nullptr)
+			{
+				uwfMon->Visible = false;
+			}
 			if (components)
 			{
 				delete components;
 			}
 		}
-	private: System::Windows::Forms::NotifyIcon^  uwfMon;
-
-
-
-
-	protected:
-
-	protected:
-	private: System::ComponentModel::IContainer^  components;
 
 	private:
-		/// <summary>
-		/// Required designer variable.
-		/// </summary>
-
+		System::Windows::Forms::NotifyIcon^ uwfMon;
+		System::Windows::Forms::Timer^ refreshTimer;
+		System::Windows::Forms::ContextMenuStrip^ trayMenu;
+		System::ComponentModel::IContainer^ components;
 
 #pragma region Windows Form Designer generated code
-		/// <summary>
-		/// Required method for Designer support - do not modify
-		/// the contents of this method with the code editor.
-		/// </summary>
 		void InitializeComponent(void)
 		{
 			this->components = (gcnew System::ComponentModel::Container());
-			System::ComponentModel::ComponentResourceManager^  resources = (gcnew System::ComponentModel::ComponentResourceManager(MyForm::typeid));
+			System::ComponentModel::ComponentResourceManager^ resources = (gcnew System::ComponentModel::ComponentResourceManager(MyForm::typeid));
 			this->uwfMon = (gcnew System::Windows::Forms::NotifyIcon(this->components));
+			this->refreshTimer = (gcnew System::Windows::Forms::Timer(this->components));
+			this->trayMenu = (gcnew System::Windows::Forms::ContextMenuStrip(this->components));
 			this->SuspendLayout();
-			// 
+
+			// trayMenu
+			this->trayMenu->Items->Add(L"Refresh Status", nullptr, gcnew System::EventHandler(this, &MyForm::OnRefreshClick));
+			this->trayMenu->Items->Add(L"Open UWF Manager", nullptr, gcnew System::EventHandler(this, &MyForm::OnManagerClick));
+			this->trayMenu->Items->Add(gcnew System::Windows::Forms::ToolStripSeparator());
+			this->trayMenu->Items->Add(L"Exit", nullptr, gcnew System::EventHandler(this, &MyForm::OnExitClick));
+
 			// uwfMon
-			// 
 			this->uwfMon->Icon = (cli::safe_cast<System::Drawing::Icon^>(resources->GetObject(L"uwfMon.Icon")));
-			this->uwfMon->Text = L"Write Filter";
+			this->uwfMon->Text = L"Unified Write Filter Monitor";
+			this->uwfMon->ContextMenuStrip = this->trayMenu;
 			this->uwfMon->Visible = true;
 			this->uwfMon->DoubleClick += gcnew System::EventHandler(this, &MyForm::uwfMon_DoubleClick);
-			// 
+
+			// refreshTimer (checks status every 5 seconds)
+			this->refreshTimer->Interval = 5000;
+			this->refreshTimer->Tick += gcnew System::EventHandler(this, &MyForm::refreshTimer_Tick);
+
 			// MyForm
-			// 
 			this->AutoScaleDimensions = System::Drawing::SizeF(6, 13);
 			this->AutoScaleMode = System::Windows::Forms::AutoScaleMode::Font;
 			this->AutoValidate = System::Windows::Forms::AutoValidate::Disable;
@@ -94,25 +86,59 @@ namespace UWFMonitor {
 			this->WindowState = System::Windows::Forms::FormWindowState::Minimized;
 			this->Load += gcnew System::EventHandler(this, &MyForm::MyForm_Load);
 			this->ResumeLayout(false);
-
 		}
 #pragma endregion
-	private: System::Void uwfMon_DoubleClick(System::Object^  sender, System::EventArgs^  e) {
 
+	private:
+		void UpdateTrayIcon()
+		{
+			HICON hIcon = loadIcon();
+			if (hIcon != NULL)
+			{
+				System::Drawing::Icon^ tempIcon = System::Drawing::Icon::FromHandle((IntPtr)hIcon);
+				System::Drawing::Icon^ oldIcon = this->uwfMon->Icon;
+				this->uwfMon->Icon = (System::Drawing::Icon^)tempIcon->Clone();
+				delete tempIcon;
+				DestroyIcon(hIcon);
+				if (oldIcon != nullptr)
+				{
+					delete oldIcon;
+				}
+			}
+		}
 
-				 // Comment/Uncomment loadMgr below depending on if you would like to launch UWF Manager on doubleclick.
-				 // Make sure the UWF Monitor executable is copied to and renamed to match the execution path within the loadMgr function.
-				  
-				 loadMgr();
+		System::Void MyForm_Load(System::Object^ sender, System::EventArgs^ e)
+		{
+			UpdateTrayIcon();
+			this->refreshTimer->Start();
+		}
 
-				 //Refreshes status indicator on doubleclick.
-				 System::Drawing::Icon^ newIco = System::Drawing::Icon::FromHandle((IntPtr)loadIcon());
-				 this->uwfMon->Icon = newIco;
-	}
-	private: System::Void MyForm_Load(System::Object^  sender, System::EventArgs^  e) {
+		System::Void refreshTimer_Tick(System::Object^ sender, System::EventArgs^ e)
+		{
+			UpdateTrayIcon();
+		}
 
-				 System::Drawing::Icon^ newIco = System::Drawing::Icon::FromHandle((IntPtr)loadIcon());
-				 this->uwfMon->Icon = newIco;
-	}
+		System::Void uwfMon_DoubleClick(System::Object^ sender, System::EventArgs^ e)
+		{
+			loadMgr();
+			UpdateTrayIcon();
+		}
+
+		System::Void OnRefreshClick(System::Object^ sender, System::EventArgs^ e)
+		{
+			UpdateTrayIcon();
+		}
+
+		System::Void OnManagerClick(System::Object^ sender, System::EventArgs^ e)
+		{
+			loadMgr();
+		}
+
+		System::Void OnExitClick(System::Object^ sender, System::EventArgs^ e)
+		{
+			this->refreshTimer->Stop();
+			this->uwfMon->Visible = false;
+			Application::Exit();
+		}
 	};
 }
