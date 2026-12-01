@@ -7,7 +7,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
       - run: msbuild "UWF Monitor.sln" /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /p:TargetFrameworkVersion=v4.8
+      - name: Copy VC++ x86 Runtime DLLs
+        shell: pwsh
+        run: |
+          $vcRedist = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x86\Microsoft.VC*.CRT" | Select-Object -Last 1
+          Copy-Item "$($vcRedist.FullName)\*.dll" -Destination "Release\"
       - uses: actions/upload-artifact@v4
         with:
           name: UWF-Monitor-EXE
-          path: Release/*.exe
+          path: Release/*
