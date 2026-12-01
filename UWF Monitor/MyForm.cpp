@@ -64,10 +64,6 @@ HICON loadIcon()
 // Launch UWF Manager GUI without freezing the tray icon
 int loadMgr()
 {
-    wchar_t exeDir[MAX_PATH];
-    // Launch UWF Manager GUI without freezing the tray icon
-int loadMgr()
-{
 	wchar_t exeDir[MAX_PATH];
 	GetModuleFileNameW(NULL, exeDir, MAX_PATH);
 	std::wstring fullExePath(exeDir);
@@ -85,15 +81,15 @@ int loadMgr()
 		return 1;
 	}
 
-	SHELLEXECUTEINFO ShExecInfo = { 0 };
-	ShExecInfo.cbSize = sizeof(SHELLEXECUTEINFO);
+	SHELLEXECUTEINFOW ShExecInfo = { 0 };
+	ShExecInfo.cbSize = sizeof(SHELLEXECUTEINFOW);
 	ShExecInfo.fMask = SEE_MASK_DEFAULT;
 	ShExecInfo.lpVerb = L"runas";
 	ShExecInfo.lpFile = mgrPath;
 	ShExecInfo.lpDirectory = folderPath;
 	ShExecInfo.nShow = SW_SHOW;
 
-	if (ShellExecuteEx(&ShExecInfo))
+	if (ShellExecuteExW(&ShExecInfo))
 	{
 		return 0;
 	}
