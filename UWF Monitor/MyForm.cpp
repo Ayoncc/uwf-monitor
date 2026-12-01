@@ -64,24 +64,30 @@ HICON loadIcon()
 // Launch UWF Manager GUI without freezing the tray icon
 int loadMgr()
 {
-	LPCWSTR mgrPath = L"Application::StartupPath + "\\uwfgui.exe"";
-	if (GetFileAttributes(mgrPath) == INVALID_FILE_ATTRIBUTES)
-	{
-		MessageBox::Show("UWF Manager (uwfgui.exe) was not found in C:\\Program Files\\UWF Manager\\", "UWF Monitor", MessageBoxButtons::OK, MessageBoxIcon::Warning);
-		return 1;
-	}
+    wchar_t exeDir[MAX_PATH];
+    GetModuleFileNameW(NULL, exeDir, MAX_PATH);
+    std::wstring mgrPathStr(exeDir);
+    mgrPathStr = mgrPathStr.substr(0, mgrPathStr.find_last_of(L"\\/")) + L"\\uwfgui.exe";
+    LPCWSTR mgrPath = mgrPathStr.c_str();
 
-	SHELLEXECUTEINFO ShExecInfo = { 0 };
-	ShExecInfo.cbSize = sizeof(SHELLEXECUTEINFO);
-	ShExecInfo.fMask = SEE_MASK_DEFAULT;
-	ShExecInfo.lpFile = mgrPath;
-	ShExecInfo.nShow = SW_SHOW;
+    if (GetFileAttributes(mgrPath) == INVALID_FILE_ATTRIBUTES)
+    {
+        MessageBox::Show("UWF Manager (uwfgui.exe) was not found in the application folder.", "UWF Monitor", MessageBoxButtons::OK, MessageBoxIcon::Warning);
+        return 1;
+    }
 
-	if (ShellExecuteEx(&ShExecInfo))
-	{
-		return 0;
-	}
-	return 1;
+    SHELLEXECUTEINFO ShExecInfo = { 0 };
+    ShExecInfo.cbSize = sizeof(SHELLEXECUTEINFO);
+    ShExecInfo.fMask = SEE_MASK_DEFAULT;
+    ShExecInfo.lpFile = mgrPath;
+    ShExecInfo.nShow = SW_SHOW;
+
+    if (ShellExecuteEx(&ShExecInfo))
+    {
+        return 0;
+    }
+
+    return 1;
 }
 
 // Check if startup item exists in Current User Run key (no Admin rights required)
