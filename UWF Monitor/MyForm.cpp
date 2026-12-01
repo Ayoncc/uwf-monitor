@@ -64,7 +64,7 @@ HICON loadIcon()
 // Launch UWF Manager GUI without freezing the tray icon
 int loadMgr()
 {
-	LPCWSTR mgrPath = L"C:\\Program Files\\UWF Manager\\uwfgui.exe";
+	LPCWSTR mgrPath = L"Application::StartupPath + "\\uwfgui.exe"";
 	if (GetFileAttributes(mgrPath) == INVALID_FILE_ATTRIBUTES)
 	{
 		MessageBox::Show("UWF Manager (uwfgui.exe) was not found in C:\\Program Files\\UWF Manager\\", "UWF Monitor", MessageBoxButtons::OK, MessageBoxIcon::Warning);
